@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta
+      name="description"
+      content="Offline BIP-39 tool: generate a seed from dice or cards, convert a phrase to zero-padded wordlist indexes, and produce Standard and Compact SeedQRs. Nothing leaves your browser."
+    />
+    <title>SeedQR Factory — BIP-39 indexes &amp; SeedQR</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2064%2064'%3E%3Ccircle%20cx='32'%20cy='32'%20r='32'%20fill='%23f7931a'/%3E%3Cpath%20fill='%23fff'%20d='M46.1%2027.441c.637-4.258-2.605-6.547-7.038-8.074l1.438-5.768-3.511-.875-1.4%205.616c-.923-.23-1.871-.447-2.813-.662l1.41-5.653-3.509-.875-1.439%205.766c-.764-.174-1.514-.346-2.242-.527l.004-.018-4.842-1.209-.934%203.75s2.605.597%202.55.634c1.422.355%201.679%201.296%201.636%202.042l-1.638%206.571c.098.025.225.061.365.117l-.37-.092-2.297%209.205c-.174.432-.615%201.08-1.609.834.035.051-2.552-.637-2.552-.637l-1.743%204.019%204.569%201.139c.85.213%201.683.436%202.503.646l-1.453%205.834%203.507.875%201.439-5.772c.958.26%201.888.5%202.798.726l-1.434%205.745%203.511.875%201.453-5.823c5.987%201.133%2010.489.676%2012.384-4.7391.527-4.36-.076-6.875-3.226-8.515%202.294-.529%204.022-2.038%204.483-5.155zm-8.022%2011.249c-1.085%204.36-8.426%202.003-10.806%201.412l1.928-7.729c2.38.594%2010.012%201.77%208.878%206.317zm1.086-11.312c-.99%203.966-7.1%201.951-9.082%201.457l1.748-7.01c1.982.494%208.365%201.416%207.334%205.553z'/%3E%3C/svg%3E"
+    />
+    <script type="module" src="/src/main.ts"></script>
+  </head>
+  <body class="page-backdrop antialiased">
+    <div class="relative z-10 mx-auto w-full max-w-[92rem] px-4 pb-16 sm:px-6 lg:px-8">
+      <!-- ── Header ─────────────────────────────────────────────────────── -->
+      <header class="flex flex-wrap items-center gap-4 py-6">
+        <div class="flex items-center gap-3">
+          <svg class="size-10 shrink-0" viewBox="0 0 64 64" role="img" aria-label="Bitcoin">
+            <circle cx="32" cy="32" r="32" fill="#f7931a" />
+            <path
+              fill="#fff"
+              d="M46.1 27.441c.637-4.258-2.605-6.547-7.038-8.074l1.438-5.768-3.511-.875-1.4 5.616c-.923-.23-1.871-.447-2.813-.662l1.41-5.653-3.509-.875-1.439 5.766c-.764-.174-1.514-.346-2.242-.527l.004-.018-4.842-1.209-.934 3.75s2.605.597 2.55.634c1.422.355 1.679 1.296 1.636 2.042l-1.638 6.571c.098.025.225.061.365.117l-.37-.092-2.297 9.205c-.174.432-.615 1.08-1.609.834.035.051-2.552-.637-2.552-.637l-1.743 4.019 4.569 1.139c.85.213 1.683.436 2.503.646l-1.453 5.834 3.507.875 1.439-5.772c.958.26 1.888.5 2.798.726l-1.434 5.745 3.511.875 1.453-5.823c5.987 1.133 10.489.676 12.384-4.739 1.527-4.36-.076-6.875-3.226-8.515 2.294-.529 4.022-2.038 4.483-5.155zm-8.022 11.249c-1.085 4.36-8.426 2.003-10.806 1.412l1.928-7.729c2.38.594 10.012 1.77 8.878 6.317zm1.086-11.312c-.99 3.966-7.1 1.951-9.082 1.457l1.748-7.01c1.982.494 8.365 1.416 7.334 5.553z"
+            />
+          </svg>
+          <div>
+            <h1 class="text-lg leading-tight font-semibold tracking-tight">SeedQR Factory</h1>
+            <p class="text-xs text-dim">BIP-39 word indexes &amp; SeedQR</p>
+          </div>
+        </div>
+
+        <div class="no-print ml-auto flex items-center gap-2">
+          <button id="mask-toggle" class="btn" type="button" aria-pressed="false">
+            <span id="mask-label">Hide words</span>
+          </button>
+
+          <button id="theme-toggle" class="btn !px-2.5" type="button" aria-label="Toggle colour theme">
+            <svg class="size-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path id="theme-icon" d="M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- ── Body ───────────────────────────────────────────────────────── -->
+      <main class="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,25rem)] xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
+        <!-- Left: input, then the SeedQR it produces -->
+        <div class="flex flex-col gap-6">
+          <section class="card overflow-hidden" aria-labelledby="input-heading">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-3 border-b border-line px-4 py-3 sm:px-5">
+              <h2 id="input-heading" class="sr-only">Seed input</h2>
+
+              <div class="no-print inline-flex rounded-xl bg-raised p-1" role="tablist" aria-label="Input direction">
+                <button class="chip" role="tab" data-mode="words" aria-selected="true">Phrase → Indexes</button>
+                <button class="chip" role="tab" data-mode="indexes" aria-selected="false">Indexes → Phrase</button>
+              </div>
+
+              <div id="count-group" class="no-print ml-auto inline-flex rounded-xl bg-raised p-1" role="group" aria-label="Word count"></div>
+            </div>
+
+            <!-- Word-slot grid -->
+            <div id="words-pane" class="p-4 sm:p-5">
+              <div id="word-grid" class="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3"></div>
+            </div>
+
+            <!-- Digit entry -->
+            <div id="indexes-pane" class="hidden p-4 sm:p-5">
+              <label for="digits-input" class="label mb-2 block">Word indexes · 0000–2047</label>
+              <textarea
+                id="digits-input"
+                rows="5"
+                spellcheck="false"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                class="w-full resize-y rounded-xl border border-line bg-raised p-3 font-mono text-sm leading-relaxed tracking-wider text-ink outline-none placeholder:text-faint/60 focus:border-accent"
+                placeholder="0000 0000 0000 … or one unbroken run of digits"
+              ></textarea>
+              <p class="mt-2 text-xs text-dim">
+                Separators are ignored. An unbroken digit run is split into groups of four.
+              </p>
+            </div>
+
+            <div class="no-print flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-5">
+              <button id="btn-generate" class="btn btn-accent" type="button" title="Create a new BIP-39 seed from system randomness, optionally strengthened with dice rolls or a card shuffle">
+                Generate seed
+              </button>
+              <button id="btn-clear" class="btn" type="button">Clear all</button>
+              <p id="progress" class="ml-auto font-mono text-xs text-dim" aria-live="polite"></p>
+            </div>
+          </section>
+
+          <section id="qr-card" class="card" aria-labelledby="qr-heading">
+            <h2 id="qr-heading" class="sr-only">SeedQR</h2>
+          </section>
+        </div>
+
+        <!-- Right: derived readouts -->
+        <aside class="flex flex-col gap-6">
+          <section id="status-card" class="card p-4 sm:p-5" aria-live="polite" aria-labelledby="status-heading">
+            <h2 id="status-heading" class="sr-only">Validation</h2>
+          </section>
+
+          <section id="output-card" class="card" aria-labelledby="output-heading">
+            <h2 id="output-heading" class="sr-only">Index output</h2>
+          </section>
+        </aside>
+      </main>
+
+      <!-- ── Footer ─────────────────────────────────────────────────────── -->
+      <footer class="no-print mt-10 space-y-4 border-t border-line pt-6 text-xs leading-relaxed text-dim">
+        <p>
+          <strong class="font-semibold text-ink">Use an offline machine for a seed that holds value.</strong>
+          Everything here runs in your browser and the page makes no network requests of any kind — its
+          Content-Security-Policy blocks them outright — but the operating system, browser extensions and
+          anything else on a connected computer can still observe what you type or generate. A live-USB
+          session, air-gapped and powered down afterwards, is the usual answer.
+        </p>
+        <p>
+          Wordlist and checksum per <span class="text-ink">BIP-39</span>; QR payloads per the
+          <span class="text-ink">SeedSigner SeedQR</span> specification. Indexes are 0-based, so
+          <span class="font-mono text-ink">abandon</span> is
+          <span class="font-mono text-ink">0000</span> and <span class="font-mono text-ink">zoo</span> is
+          <span class="font-mono text-ink">2047</span>. No analytics, no network, no storage of seed
+          material.
+        </p>
+      </footer>
+    </div>
+  </body>
+</html>
