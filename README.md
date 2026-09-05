@@ -22,6 +22,9 @@ than being silently cut short.)
 | **Phrase → indexes** | Each word becomes its 0-based position in the BIP-39 English wordlist, zero-padded to four digits. `abandon` → `0000`, `zoo` → `2047`. |
 | **Indexes → phrase** | Paste digits back in — spaced, or as one unbroken run that gets split into groups of four — and read the words out. Verifies a stamped backup without retyping it. |
 | **Checksum validation** | Confirms the phrase is a real BIP-39 mnemonic. On failure it lists every word that *would* make the last position valid. |
+| **Master fingerprint** | The BIP-32 fingerprint wallets print and descriptors carry, e.g. `[73c5da0a/84h/0h/0h]` — read it off to confirm a signing device holds this seed. |
+| **BIP-39 passphrase** | Optional. Changes the seed and therefore every derived value, but never the words or the SeedQR. |
+| **Master keys** | The 64-byte BIP-39 seed, the 32-byte master private key, and the master `xprv`. Collapsed until asked for. |
 | **Autocomplete** | Four letters uniquely identify any BIP-39 word; type them and press <kbd>Space</kbd>, <kbd>Tab</kbd> or <kbd>Enter</kbd>. |
 | **SeedQR** | Standard and Compact, per the SeedSigner specification. |
 
@@ -57,6 +60,47 @@ panel says so rather than leaving the bar stuck short of the end — the CSPRNG
 covers the remainder. Note that the familiar "99 dice rolls" convention is
 255.91 bits, marginally under 256, so this tool asks for 100.
 
+### Derived keys
+
+Shown in the validation panel once a phrase checks out. Derived the standard way:
+
+```
+mnemonic --PBKDF2-HMAC-SHA512, 2048 rounds--> 64-byte seed
+seed     --HMAC-SHA512("Bitcoin seed")------> master key + chain code
+key      --secp256k1------------------------> compressed public key
+pubkey   --RIPEMD160(SHA256(.))[0..4]-------> fingerprint
+```
+
+The panel always states which case it is showing — "no passphrase" or "with your
+passphrase applied" — because a passphrase changes every value below. Someone
+comparing a fingerprint against a passphrase-protected device would otherwise
+see a mismatch and reasonably panic.
+
+Under a **Show master keys** toggle, collapsed by default, sit the 64-byte
+BIP-39 seed, the 32-byte master private key, and the master `xprv`. The entropy
+hex shown above them already reconstructs the wallet, so this is not a new
+category of exposure — but an `xprv` pastes straight into a wallet, which makes
+it the most dangerous string on the page. One deliberate click is cheap
+insurance against it landing in a screenshot or a screen share.
+
+#### On the passphrase
+
+A BIP-39 passphrase has no wrong answer. Any string produces a valid wallet, so
+a typo does not raise an error — it silently opens a *different, empty* wallet.
+That is the classic way people lose coins, and the only defence is to check the
+fingerprint against a device you have already set up. The field masks to dots by
+default with a **Show** button, since you cannot proofread what you cannot see,
+and it is cleared by **Clear all** along with everything else.
+
+A passphrase is deliberately **not** recoverable from a SeedQR: the QR encodes
+only the words. Backing up the QR does not back up the passphrase.
+
+This is the one place the tool depends on cryptography it does not implement.
+SHA-256 is hand-rolled here because it is small enough to check against
+published vectors line by line; secp256k1 is not, and a fingerprint that is
+quietly wrong is worse than none at all. That step uses `@scure/bip32` and
+`@noble/hashes`, and the result is checked against the BIP-32 test vectors.
+
 ### SeedQR formats
 
 | | Encodes | Mode | 12 words | 24 words |
@@ -90,9 +134,16 @@ safe.
   reveal.
 - **Downloaded SeedQRs are plaintext seeds.** Treat a `.png` or `.svg` exactly
   as you would treat the words written down.
-- One runtime dependency: [`qrcode-generator`](https://github.com/kazuhikoarase/qrcode-generator)
-  (MIT, zero dependencies of its own). The wordlist, SHA-256, entropy mixing and
-  all BIP-39 logic are in this repo and auditable in a single sitting.
+- **The fingerprint is shown even while "Hide words" is on.** It identifies the
+  wallet without exposing it, which is exactly what you want when checking a
+  device in a room with other people. Everything genuinely secret — entropy,
+  seed, private key, `xprv` — blurs under that toggle.
+- Runtime dependencies, all MIT:
+  [`qrcode-generator`](https://github.com/kazuhikoarase/qrcode-generator) (zero
+  deps of its own), plus [`@scure/bip32`](https://github.com/paulmillr/scure-bip32)
+  and [`@noble/hashes`](https://github.com/paulmillr/noble-hashes) for the
+  fingerprint. The wordlist, SHA-256, entropy mixing, SeedQR construction and
+  all BIP-39 logic remain in this repo.
 
 ## Running it
 
@@ -134,6 +185,12 @@ suite covers:
   in both directions, plus rejection cases and the 12/24 length gate.
 - **SeedQR** payloads, versions, and module counts against the SeedSigner spec,
   including that high entropy bytes survive byte-mode encoding intact.
+- **Derived keys** — BIP-32 test vectors 1 and 2 checked field by field
+  (fingerprint, master private key, `xprv`), BIP-39 seed derivation with and
+  without a passphrase against the Trezor vectors, and `abandon…about` resolving
+  to `73c5da0a`, the value every Bitcoin tool prints for that wallet. Plus that
+  a passphrase moves every field, that whitespace and case are significant, and
+  that the derivation memo cannot be fooled by a shifted separator.
 - **Entropy** — dice and card parsing, duplicate and junk handling, the bit
   arithmetic above, and that the mixer is deterministic, propagates a change in
   either input, and cannot be fooled by concatenation ambiguity.
@@ -147,6 +204,7 @@ src/lib/wordlist.ts   the 2048 words, vendored and hash-verified
 src/lib/sha256.ts     dependency-free SHA-256
 src/lib/bip39.ts      word resolution, checksum, entropy <-> indexes
 src/lib/entropy.ts    dice and card parsing, entropy accounting, mixing
+src/lib/fingerprint.ts BIP-39 seed derivation, master keys and fingerprint
 src/lib/seedqr.ts     SeedQR construction, round-trip check, rendering
 src/ui/generate.ts    the seed generation dialog
 src/ui/               word grid with autocomplete, result panels, DOM helpers

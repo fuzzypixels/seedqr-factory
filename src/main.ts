@@ -17,6 +17,8 @@ interface State {
   words: string[];
   qrKind: SeedQrKind;
   masked: boolean;
+  /** BIP-39 passphrase. Affects derived keys only, never the words or SeedQR. */
+  passphrase: string;
 }
 
 const PREFS_KEY = 'seedqr-factory:prefs';
@@ -27,6 +29,7 @@ const state: State = {
   words: new Array(12).fill(''),
   qrKind: 'standard',
   masked: false,
+  passphrase: '',
 };
 
 // ── Preferences (never seed material) ──────────────────────────────────────
@@ -174,6 +177,8 @@ function applyDigits(text: string): void {
 
 function clearAll(): void {
   state.words = new Array(state.count).fill('');
+  state.passphrase = '';
+  byId<HTMLInputElement>('passphrase-input').value = '';
   grid.setWords(state.words);
   digitsInput.value = '';
   byId('digits-note').textContent = '';
@@ -191,7 +196,7 @@ function render(): void {
     chip.setAttribute('aria-pressed', String(chip.textContent === String(state.count))),
   );
   document.body.classList.toggle('masked', state.masked);
-  renderStatus(statusCard, analysis);
+  renderStatus(statusCard, analysis, state.passphrase);
   renderOutput(outputCard, analysis);
   renderQrCard(analysis);
 }
@@ -232,6 +237,23 @@ document.querySelectorAll<HTMLButtonElement>('[data-mode]').forEach((tab) => {
 digitsInput.addEventListener('input', () => applyDigits(digitsInput.value));
 
 byId('btn-clear').addEventListener('click', clearAll);
+
+const passphraseInput = byId<HTMLInputElement>('passphrase-input');
+const passphraseReveal = byId<HTMLButtonElement>('passphrase-reveal');
+
+passphraseInput.addEventListener('input', () => {
+  state.passphrase = passphraseInput.value;
+  render();
+});
+
+// A passphrase is unverifiable by design — there is no wrong one, only a
+// different wallet — so let people read back exactly what they typed.
+passphraseReveal.addEventListener('click', () => {
+  const revealed = passphraseInput.dataset.revealed === 'true';
+  passphraseInput.dataset.revealed = String(!revealed);
+  passphraseReveal.setAttribute('aria-pressed', String(!revealed));
+  passphraseReveal.textContent = revealed ? 'Show' : 'Hide';
+});
 
 /**
  * Seed generation. The dialog owns entropy collection; this just receives the

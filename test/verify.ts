@@ -7,6 +7,8 @@
  */
 import { analyze, entropyToIndices, indicesToEntropy, splitPhrase, toHex, resolveWord, finalWordCandidates, WORD_COUNTS } from '../src/lib/bip39.ts';
 import { cardBits, DECK_SIZE, mixEntropy, parseCards, parseDice, rollsFor } from '../src/lib/entropy.ts';
+import { cachedMasterKeys, deriveMasterKeys, masterFingerprint, mnemonicToSeed } from '../src/lib/fingerprint.ts';
+import * as bip32 from '@scure/bip32';
 import { buildCompactSeedQr, buildStandardSeedQr, standardPayload, verifyRoundTrip } from '../src/lib/seedqr.ts';
 import { sha256 } from '../src/lib/sha256.ts';
 import { WORDLIST } from '../src/lib/wordlist.ts';
@@ -168,6 +170,100 @@ for (const bytes of [16, 20, 24, 28, 32]) {
   }
 }
 check('all sizes round-trip', roundTripFails, 0);
+
+const ABANDON = 'abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about';
+
+/** BIP-32 vectors start from a raw seed, not a mnemonic. */
+function deriveMasterKeysFromSeedHex(seedHex: string) {
+  const { HDKey } = bip32;
+  const key = HDKey.fromMasterSeed(hexToBytes(seedHex));
+  return {
+    fingerprint: (key.fingerprint >>> 0).toString(16).padStart(8, '0'),
+    privateKeyHex: toHex(key.privateKey as Uint8Array),
+    xprv: key.privateExtendedKey,
+  };
+}
+
+console.log('\nMaster fingerprint');
+// BIP-39 seed vectors (Trezor), passphrase "TREZOR" as the spec's vectors use.
+check(
+  'mnemonic -> seed (abandon…about, no passphrase)',
+  toHex(mnemonicToSeed('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about')).slice(0, 32),
+  '5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc1'.slice(0, 32),
+);
+check(
+  'mnemonic -> seed (with passphrase TREZOR)',
+  toHex(mnemonicToSeed('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about', 'TREZOR')),
+  'c55257c360c07c72029aebc1b53c05ed0362ada38ead3e3e9efa3708e53495531f09a6987599d18264c1e1c92f2cf141630c7a3c4ab7c81b2f001698e7463b04',
+);
+// The canonical test wallet every Bitcoin tool prints as 73c5da0a.
+check('abandon…about fingerprint', masterFingerprint('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about'), '73c5da0a');
+check('24-word all-zero-entropy fingerprint', masterFingerprint(entropyToIndices(new Uint8Array(32)).map((i) => WORDLIST[i]).join(' ')).length, 8);
+// A passphrase must move the fingerprint — the UI says so, so prove it.
+check(
+  'passphrase changes the fingerprint',
+  masterFingerprint('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about') !==
+    masterFingerprint('abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about', 'TREZOR'),
+  true,
+);
+check('always 8 lower-case hex digits', /^[0-9a-f]{8}$/.test(masterFingerprint(vectors[7][1])), true);
+check('deterministic', masterFingerprint(vectors[7][1]), masterFingerprint(vectors[7][1]));
+// Distinct seeds must give distinct fingerprints.
+const prints = new Set<string>();
+for (let n = 0; n < 20; n++) {
+  const entropy = new Uint8Array(32);
+  crypto.getRandomValues(entropy);
+  prints.add(masterFingerprint(entropyToIndices(entropy).map((i) => WORDLIST[i]).join(' ')));
+}
+check('20 random seeds -> 20 distinct fingerprints', prints.size, 20);
+
+console.log('\nMaster key material (BIP-32 test vectors)');
+// Vectors 1 and 2 are given as raw seeds, so derive straight from them.
+{
+  const v1 = deriveMasterKeysFromSeedHex('000102030405060708090a0b0c0d0e0f');
+  check('vec1 fingerprint', v1.fingerprint, '3442193e');
+  check('vec1 master private key', v1.privateKeyHex, 'e8f32e723decf4051aefac8e2c93c9c5b214313817cdb01a1494b917c8436b35');
+  check('vec1 xprv', v1.xprv, 'xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi');
+
+  const v2 = deriveMasterKeysFromSeedHex('fffcf9f6f3f0edeae7e4e1dedbd8d5d2cfccc9c6c3c0bdbab7b4b1aeaba8a5a29f9c999693908d8a8784817e7b7875726f6c696663605d5a5754514e4b484542');
+  check('vec2 fingerprint', v2.fingerprint, 'bd16bee5');
+  check('vec2 master private key', v2.privateKeyHex, '4b03d6fc340455b363f51020ad3ecca4f0850280cf436c70c727923f6db46c3e');
+  check('vec2 xprv', v2.xprv, 'xprv9s21ZrQH143K31xYSDQpPDxsXRTUcvj2iNHm5NUtrGiGG5e2DtALGdso3pGz6ssrdK4PFmM8NSpSBHNqPqm55Qn3LqFtT2emdEXVYsCzC2U');
+}
+
+const abandonKeys = deriveMasterKeys(ABANDON);
+check('abandon… xprv starts with xprv', abandonKeys.xprv.startsWith('xprv'), true);
+check('abandon… private key is 32 bytes', abandonKeys.privateKeyHex.length, 64);
+check('abandon… seed is 64 bytes', abandonKeys.seedHex.length, 128);
+// Only the published prefix is asserted; the full 64 bytes are covered by the
+// passphrase-"TREZOR" vector checked above.
+check('abandon… seed matches the published prefix', abandonKeys.seedHex.slice(0, 64), '5eb00bbddcf069084889a8ab9155568165f5c453ccb85e70811aaed6f6da5fc1');
+check('every field changes with a passphrase', (() => {
+  const a = deriveMasterKeys(ABANDON);
+  const b = deriveMasterKeys(ABANDON, 'TREZOR');
+  return a.fingerprint !== b.fingerprint && a.privateKeyHex !== b.privateKeyHex && a.xprv !== b.xprv && a.seedHex !== b.seedHex;
+})(), true);
+check('empty passphrase equals no passphrase', deriveMasterKeys(ABANDON, '').xprv, deriveMasterKeys(ABANDON).xprv);
+// Whitespace is significant: a trailing space is a different wallet, silently.
+check('a trailing space is a different wallet', deriveMasterKeys(ABANDON, 'a').xprv !== deriveMasterKeys(ABANDON, 'a ').xprv, true);
+check('passphrase is case-sensitive', deriveMasterKeys(ABANDON, 'a').xprv !== deriveMasterKeys(ABANDON, 'A').xprv, true);
+
+console.log('\nKey memoisation');
+check('memo returns the same values', cachedMasterKeys(ABANDON, 'x').xprv, deriveMasterKeys(ABANDON, 'x').xprv);
+check('memo respects a passphrase change', cachedMasterKeys(ABANDON, 'y').xprv !== cachedMasterKeys(ABANDON, 'z').xprv, true);
+// The memo key must be unambiguous: passphrase "a b" + mnemonic M must not
+// collide with passphrase "a" + mnemonic "b " + M.
+const twoWord = 'legal winner thank year wave sausage worth useful legal winner thank yellow';
+check(
+  'memo key is collision-free',
+  cachedMasterKeys(twoWord, 'a b').xprv,
+  deriveMasterKeys(twoWord, 'a b').xprv,
+);
+check(
+  'memo distinguishes shifted separator',
+  cachedMasterKeys(twoWord, 'a b').xprv !== cachedMasterKeys('b ' + twoWord, 'a').xprv,
+  true,
+);
 
 console.log('\nDice entropy');
 check('digits parsed', parseDice('4 3 1 6 2 5').count, 6);

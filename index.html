@@ -86,7 +86,36 @@
               </p>
             </div>
 
-            <div class="no-print flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-5">
+            <!-- Passphrase applies to whichever mnemonic is loaded, so it sits
+               outside both input panes. -->
+          <div class="border-t border-line px-4 py-3 sm:px-5">
+            <label for="passphrase-input" class="label mb-1.5 block">
+              BIP-39 passphrase <span class="normal-case">(optional)</span>
+            </label>
+            <div class="flex flex-wrap items-center gap-2">
+              <div class="slot min-w-0 flex-1" data-state="empty">
+                <input
+                  id="passphrase-input"
+                  type="text"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                  placeholder="none"
+                  aria-describedby="passphrase-note"
+                />
+              </div>
+              <button id="passphrase-reveal" class="no-print btn !px-2.5 !py-1.5 !text-xs" type="button" aria-pressed="false">
+                Show
+              </button>
+            </div>
+            <p id="passphrase-note" class="mt-1.5 text-[0.7rem] leading-relaxed text-dim">
+              Case- and space-sensitive, and never stored in a SeedQR. A different passphrase is a
+              different wallet — not an error, so a typo fails silently. Check the fingerprint.
+            </p>
+          </div>
+
+          <div class="no-print flex flex-wrap items-center gap-2 border-t border-line px-4 py-3 sm:px-5">
               <button id="btn-generate" class="btn btn-accent" type="button" title="Create a new BIP-39 seed from system randomness, optionally strengthened with dice rolls or a card shuffle">
                 Generate seed
               </button>

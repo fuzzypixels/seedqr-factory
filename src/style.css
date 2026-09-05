@@ -153,6 +153,13 @@ body {
   display: none;
 }
 
+/* The passphrase reads as dots until explicitly revealed, independently of the
+   global mask — it is typed blind far more often than the words are. */
+#passphrase-input:not([data-revealed='true']):not(:placeholder-shown) {
+  -webkit-text-security: disc;
+  text-security: disc;
+}
+
 /* Masked mode: keep the text selectable and correct, just unreadable. */
 .masked .slot input:not(:focus) {
   -webkit-text-security: disc;

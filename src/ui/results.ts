@@ -1,5 +1,7 @@
 import { padIndex, toHex } from '../lib/bip39.ts';
+import { cachedMasterKeys } from '../lib/fingerprint.ts';
 import type { Analysis } from '../lib/bip39.ts';
+import type { MasterKeys } from '../lib/fingerprint.ts';
 import {
   buildCompactSeedQr,
   buildStandardSeedQr,
@@ -29,7 +31,14 @@ const statRow = (label: string, value: string): HTMLElement =>
 
 // ── Status ────────────────────────────────────────────────────────────────
 
-export function renderStatus(root: HTMLElement, analysis: Analysis): void {
+/**
+ * Whether the master key block is expanded. Held at module scope because
+ * renderStatus() replaces the card's children on every keystroke — a <details>
+ * would otherwise snap shut as you type.
+ */
+let keysRevealed = false;
+
+export function renderStatus(root: HTMLElement, analysis: Analysis, passphrase = ''): void {
   const total = analysis.slots.length;
   const bad = analysis.invalidPositions;
 
@@ -84,12 +93,40 @@ export function renderStatus(root: HTMLElement, analysis: Analysis): void {
   ];
 
   if (analysis.entropy) {
+    const mnemonic = analysis.slots.map((s) => s.word).join(' ');
+    const keys = cachedMasterKeys(mnemonic, passphrase);
     children.push(
       h(
         'div',
         { class: 'mt-4 border-t border-line pt-3' },
         statRow('Words', String(total)),
         statRow('Entropy', `${analysis.entropy.length * 8} bits`),
+        // The master fingerprint is the value you read off a hardware wallet to
+        // confirm it holds this seed, so it gets the accent and stays legible
+        // while "Hide words" is on — it identifies the wallet without exposing it.
+        h(
+          'div',
+          { class: 'flex items-baseline justify-between gap-4 py-1' },
+          h('span', { class: 'text-xs text-dim' }, 'Fingerprint'),
+          h(
+            'span',
+            {
+              class: 'font-mono text-xs font-semibold tabular-nums select-all',
+              style: 'color:var(--c-accent)',
+              title: passphrase
+                ? 'BIP-32 master key fingerprint for this mnemonic and passphrase'
+                : 'BIP-32 master key fingerprint, derived with no BIP-39 passphrase',
+            },
+            keys.fingerprint,
+          ),
+        ),
+        h(
+          'p',
+          { class: 'mt-0.5 mb-1 text-[0.68rem] leading-relaxed text-faint' },
+          passphrase
+            ? 'Master key, with your passphrase applied.'
+            : 'Master key, no passphrase. A BIP-39 passphrase changes this value.',
+        ),
         h(
           'div',
           { class: 'mt-2' },
@@ -103,6 +140,7 @@ export function renderStatus(root: HTMLElement, analysis: Analysis): void {
             toHex(analysis.entropy),
           ),
         ),
+        keyMaterialBlock(keys),
       ),
     );
   }
@@ -131,6 +169,75 @@ export function renderStatus(root: HTMLElement, analysis: Analysis): void {
   }
 
   root.replaceChildren(...children);
+}
+
+/**
+ * Master key material, collapsed by default.
+ *
+ * The entropy hex above is already enough to reconstruct the wallet, so this is
+ * not a new category of exposure — but an xprv is directly pasteable into a
+ * wallet, which makes it the single most dangerous string on the page. One
+ * deliberate click to open is cheap insurance against it landing in a
+ * screenshot or a screen share.
+ */
+function keyMaterialBlock(keys: MasterKeys): HTMLElement {
+  const body = h(
+    'div',
+    { class: 'mt-2 space-y-2' },
+    secretRow('Master private key (hex)', keys.privateKeyHex),
+    secretRow('Master extended private key', keys.xprv),
+    secretRow('BIP-39 seed (hex)', keys.seedHex),
+    h(
+      'p',
+      { class: 'text-[0.68rem] leading-relaxed', style: 'color:var(--c-bad)' },
+      'Anyone holding any one of these controls every address this seed can produce. They are not recoverable if leaked.',
+    ),
+  );
+  body.classList.toggle('hidden', !keysRevealed);
+
+  const toggle = h(
+    'button',
+    {
+      type: 'button',
+      class: 'no-print flex w-full items-center gap-1.5 text-left text-xs font-medium text-dim hover:text-ink',
+      'aria-expanded': String(keysRevealed),
+    },
+    h('span', { class: 'font-mono text-[0.65rem]' }, keysRevealed ? '\u25be' : '\u25b8'),
+    keysRevealed ? 'Hide master keys' : 'Show master keys',
+  );
+
+  toggle.addEventListener('click', () => {
+    keysRevealed = !keysRevealed;
+    body.classList.toggle('hidden', !keysRevealed);
+    toggle.setAttribute('aria-expanded', String(keysRevealed));
+    toggle.replaceChildren(
+      h('span', { class: 'font-mono text-[0.65rem]' }, keysRevealed ? '\u25be' : '\u25b8'),
+      document.createTextNode(keysRevealed ? 'Hide master keys' : 'Show master keys'),
+    );
+  });
+
+  return h('div', { class: 'mt-3 border-t border-line pt-3' }, toggle, body);
+}
+
+function secretRow(label: string, value: string): HTMLElement {
+  return h(
+    'div',
+    {},
+    h(
+      'div',
+      { class: 'mb-1 flex items-center justify-between gap-2' },
+      h('span', { class: 'label' }, label),
+      h('span', { class: 'no-print' }, copyButton('Copy', () => value, '!px-2 !py-1 !text-xs')),
+    ),
+    h(
+      'p',
+      {
+        class:
+          'maskable rounded-lg border border-line bg-raised p-2 font-mono text-[0.7rem] leading-relaxed break-all text-dim select-all',
+      },
+      value,
+    ),
+  );
 }
 
 // ── Index output ──────────────────────────────────────────────────────────
